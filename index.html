@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coles or Woolies: which is closer?</title>
+<meta name="claude:search" content="A zoomable dot map of Australia with one glowing dot per estimated resident, coloured red if the nearest supermarket is a Coles and green if it is a Woolworths. Pan and zoom anywhere to see the catchment boundaries between the two chains, hover to see distances to the nearest store of each, and read live counts and average distances for the whole country or the current view. Similar to the classic one-dot-per-person census dot maps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#030405;--panel:rgba(9,11,14,.93);--line:#20252c;--ink:#eef1f4;--mute:#9aa3ad;--c:#e01a22;--w:#178841;--land:#0b0d11;--state:#1b2028}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;touch-action:none;cursor:grab;outline:none}
+#map.drag{cursor:grabbing}
+#map canvas{position:absolute;inset:0;width:100%;height:100%}
+#panel{position:fixed;left:16px;top:16px;bottom:16px;width:360px;background:var(--panel);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;overflow:hidden;z-index:5;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+#scroll{overflow-y:auto;padding:22px 22px 18px;flex:1;scrollbar-width:thin;scrollbar-color:#2a3038 transparent}
+#brand{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:0 0 10px}#brand b{color:var(--ink);font-weight:800}
+h1{font-size:27px;line-height:1.05;font-weight:800;margin:0 0 6px;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:14px;margin:0 0 18px}
+h2{font-size:13px;font-weight:600;color:var(--mute);margin:22px 0 10px;display:flex;justify-content:space-between;gap:8px}
+h2 b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#1a1e24}
+.split i{display:block;height:100%;transition:width .5s}
+.split .c{background:var(--c)}.split .w{background:var(--w)}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.leg div:last-child{text-align:right}
+.pct{font-size:30px;font-weight:800;line-height:1}
+.leg .c .pct{color:var(--c)}.leg .w .pct{color:var(--w)}
+.nm{font-weight:700;font-size:15px;display:block;margin-top:4px}
+.ppl{color:var(--mute);font-size:13px}
+.dist{display:grid;gap:9px}
+.row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 60px;align-items:center;gap:10px;font-size:14px}
+.row .bar{height:8px;border-radius:4px;background:#1a1e24;overflow:hidden}
+.row .bar i{display:block;height:100%;border-radius:4px;transition:width .5s}
+.row .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.row.c .bar i{background:var(--c)}.row.w .bar i{background:var(--w)}
+.note{color:var(--mute);font-size:13px;margin:8px 0 0}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mini div{background:#12161b;border-radius:10px;padding:9px 11px;font-size:13px;color:var(--mute)}
+.mini b{display:block;color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums}
+#here{background:#12161b;border-radius:12px;padding:12px 14px;font-size:14px;min-height:72px}
+#here p{margin:0}
+#here .k{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+#here .k span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#here .k b{font-variant-numeric:tabular-nums}
+.dotc,.dotw{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.dotc{background:var(--c)}.dotw{background:var(--w)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+.tg{display:flex;align-items:center;gap:8px;background:#12161b;border:1px solid var(--line);border-radius:22px;padding:0 14px;min-height:44px;font:500 14px Figtree,system-ui,sans-serif;color:var(--ink);cursor:pointer}
+.tg input{accent-color:#c9d1d9;width:16px;height:16px;margin:0}
+.tg:focus-within{outline:2px solid #7aa7ff;outline-offset:2px}
+details{margin-top:20px;border-top:1px solid var(--line);padding-top:14px;font-size:14px;color:#c4cbd3}
+summary{cursor:pointer;font-weight:600;color:var(--ink);min-height:32px}
+details p{margin:8px 0}
+details a{color:#9cc2ff}
+#search{position:relative;margin-bottom:4px}
+#q{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:#12161b;color:var(--ink);font:16px Figtree,system-ui,sans-serif;padding:0 14px}
+#q:focus{outline:2px solid #7aa7ff;outline-offset:1px}
+#res{position:absolute;left:0;right:0;top:50px;background:#12161b;border:1px solid var(--line);border-radius:12px;list-style:none;margin:0;padding:4px;z-index:9;display:none;max-height:320px;overflow:auto}
+#res li{padding:9px 10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:15px}
+#res li small{color:var(--mute);white-space:nowrap}
+#res li[aria-selected=true],#res li:hover{background:#1e242c}
+#zoom{position:fixed;right:16px;bottom:28px;display:flex;flex-direction:column;gap:8px;z-index:5}
+#zoom button,#more{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 22px/1 Figtree,system-ui,sans-serif;cursor:pointer}
+#zoom button:focus-visible,#more:focus-visible{outline:2px solid #7aa7ff}
+#zoom #home{font-size:15px}
+#scale{position:fixed;right:76px;bottom:30px;z-index:4;color:#aab2bb;font-size:13px;text-align:center;pointer-events:none}
+#scale i{display:block;height:6px;border:1.5px solid #aab2bb;border-top:0;margin-top:2px}
+#credit{position:fixed;right:16px;top:12px;z-index:4;color:#6f7882;font-size:13px;pointer-events:none;text-align:right}
+#load{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:var(--bg);transition:opacity .6s}
+#load.done{opacity:0;pointer-events:none}
+#load div{width:min(340px,80vw);text-align:center;color:var(--mute);font-size:15px}
+#load b{display:block;color:var(--ink);font-size:22px;margin-bottom:12px;font-weight:700}
+#load .pb{height:4px;background:#1a1e24;border-radius:2px;margin:14px 0 8px;overflow:hidden}
+#load .pb i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c),var(--w));transition:width .2s}
+#tip{position:fixed;z-index:6;pointer-events:none;background:#0d1014;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:14px;display:none;max-width:260px}
+#tip small{display:block;color:var(--mute)}
+#more{display:none;position:absolute;right:12px;top:12px;font-size:16px;width:auto;padding:0 14px}
+@media (max-width:720px){
+ #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:58%;border-radius:14px}
+ #panel:not(.open) #scroll>:not(h1):not(.split:first-of-type):not(.leg){display:none}
+ #panel:not(.open) .ppl{display:none}
+ #scroll{padding:14px 16px}
+ h1{font-size:22px;padding-right:84px}
+ .sub{display:none}
+ #panel:not(.open) .pct{font-size:22px}
+ #more{display:block}
+ #zoom{bottom:auto;top:12px;right:10px}
+ #scale{display:none}
+ #credit{display:none}
+}
+@media (prefers-reduced-motion:reduce){.split i,.row .bar i,#load{transition:none}}
+</style>
+</head>
+<body>
+<div id="load"><div><b>Coles or Woolies?</b><span>Which is closer?</span><span id="lmsg">Loading 27.6 million people…</span><div class="pb"><i id="lbar"></i></div><span id="lsub"></span></div></div>
+
+<div id="map" tabindex="0" aria-label="Dot map of Australia. Drag to pan, scroll or use plus and minus to zoom.">
+ <canvas id="cl"></canvas><canvas id="cg"></canvas><canvas id="co"></canvas>
+</div>
+
+<aside id="panel">
+ <button id="more" aria-expanded="false">More</button>
+ <div id="scroll">
+  <div id="brand"><b>Coles or Woolies</b> · which is closer?</div>
+  <h1 id="hl">6 in 10 Australians live closer to a Woolworths than a Coles</h1>
+  <p class="sub">One dot per person, coloured by whichever supermarket is nearer in a straight line. Zoom in anywhere to find the border.</p>
+
+  <div class="split" aria-hidden="true"><i class="c" id="sc" style="width:41%"></i><i class="w" id="sw" style="width:59%"></i></div>
+  <div class="leg">
+   <div class="c"><span class="pct" id="pc">41%</span><span class="nm">Coles</span><span class="ppl" id="nc">closer for 10.9M people</span></div>
+   <div class="w"><span class="pct" id="pw">59%</span><span class="nm">Woolworths</span><span class="ppl" id="nw">closer for 15.6M people</span></div>
+  </div>
+
+  <h2>Distance to the nearest store <b>Australia</b></h2>
+  <div class="dist" id="dn"></div>
+  <p class="note">Bars show the median; the figure on the right is the average, pulled up by people in remote areas.</p>
+
+  <h2>In this view <b id="vn">Australia</b></h2>
+  <div class="split" aria-hidden="true"><i class="c" id="vsc" style="width:40%"></i><i class="w" id="vsw" style="width:60%"></i></div>
+  <div class="mini" id="vm"></div>
+  <div class="dist" id="vd" style="margin-top:12px"></div>
+
+  <h2>Here</h2>
+  <div id="here"><p style="color:var(--mute)">Hover or tap the map to see the nearest Coles and Woolworths from that spot.</p></div>
+
+  <h2>Find a place or store</h2>
+  <div id="search"><input id="q" type="search" placeholder="Suburb, town or store" autocomplete="off" aria-label="Find a place or store" aria-controls="res"><ul id="res" role="listbox"></ul></div>
+
+  <h2>Show</h2>
+  <div class="ctl">
+   <label class="tg"><input type="checkbox" id="tStores" checked> Stores</label>
+   <label class="tg"><input type="checkbox" id="tLabels" checked> Place &amp; street names</label>
+   <label class="tg"><input type="checkbox" id="tCb"> Colour-blind palette</label>
+  </div>
+
+  <details>
+   <summary>How this was made</summary>
+   <p><b>People.</b> Population starts from the ABS 2021 Census mesh block counts: the number of people counted in each of about 280,000 inhabited mesh blocks, the smallest Census area (usually a few dozen homes in a city). These counts were then scaled up, area by area, to the ABS's June 2025 estimated resident population for each SA2 (Regional population, 2024–25), so newer suburbs and growth since 2021 are included: 27.6 million people in all, mainland and Tasmania. Each mesh block's people were shared out across the building footprints inside it from Overture Maps (November 2026 release), favouring homes and apartments over sheds, shops and factories, then summed into squares about 90 m across. Every dot is one estimated person, placed at random within its square, so dots show where people live but not exact addresses.</p>
+   <p><b>Stores.</b> Coles and Woolworths supermarkets, including Coles Local and Woolworths Metro, from Overture Maps Places. Only places categorised as grocery stores or supermarkets were kept; Coles Express, petrol sites, Liquorland, BWS and other liquor shops, offices, distribution centres and closed or low-confidence listings were removed. Duplicates were merged using the store numbers in each listing's Coles or Woolworths web address where present, otherwise when two listings were within 400 m. The result (895 Coles, 1,232 Woolworths) is a little above the roughly 865 Coles and 1,136 Woolworths supermarkets that store trackers count, so a few duplicate or closed stores probably remain.</p>
+   <p><b>Drawing.</b> Following Brandon Martin-Anderson's Census Dotmap, every person is a tiny antialiased point whose size grows 1.5 times per zoom level, and each pixel's brightness comes from how many people land in it. Zoomed far out, brightness is boosted because Australia is so sparsely settled. Pixels with people closer to each chain take a mix of the two colours, Coles red and Woolworths green.</p>
+   <p><b>Roads</b> are motorways down to residential streets from Overture Maps (footpaths, driveways and bush tracks left out). When you zoom in, any dot that would land on a road is moved elsewhere in its block, so the count stays the same and streets stay clear. Street names, also from Overture, appear from about the suburb level down: main roads first, then side streets as you zoom closer. Turn them off with the Place &amp; street names switch.</p>
+   <p><b>Distances</b> are straight lines, not travel by road, so rivers, harbours and freeways are ignored. Lord Howe Island, Norfolk Island and external territories are not included.</p>
+   <p>Inspired by Brandon Martin-Anderson's Census Dotmap and his Seattle dot map, and by Eric Fischer's and Bill Rankin's dot maps.</p>
+  </details>
+ </div>
+</aside>
+
+<div id="zoom"><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">−</button><button id="home" aria-label="Show all of Australia">AU</button></div>
+<div id="scale"><span id="sl">10 km</span><i id="sb" style="width:80px"></i></div>
+<div id="credit">Population: ABS 2021 Census &amp; 2025 ERP · Buildings, roads and stores: Overture Maps, incl. © OpenStreetMap contributors</div>
+<div id="tip"></div>
+
+<script id="wsrc" type="text/plain">
+// ---------- worker ----------
+const G=1200, LON0=112, LAT0=-9, U=1048576;
+let N=0, gx, gy, pop, nC, nW, dC, dW, rowStart, stores, cLon, cLat, cIsW, chunkStart, chunkOrder, CW0, CH0;
+const mx=lon=>(lon+180)/360;
+const my=lat=>{const s=Math.sin(lat*Math.PI/180);return 0.5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+function hav(a1,o1,a2,o2){const r=Math.PI/180,dp=(a2-a1)*r,dl=(o2-o1)*r,h=Math.sin(dp/2)**2+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dl/2)**2;return 12742*Math.asin(Math.sqrt(Math.min(1,h)))}
+function hash(a,b){let x=Math.imul(a^0x9e3779b9,0x85ebca6b)^Math.imul((b+0x7f4a7c15)|0,0xc2b2ae35);x^=x>>>16;x=Math.imul(x,0x7feb352d);x^=x>>>15;x=Math.imul(x,0x846ca68b);x^=x>>>16;return x>>>0}
+async function inflate(buf){const b=new Uint8Array(buf);if(b[0]!==0x1f||b[1]!==0x8b)return b;const s=new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));return new Uint8Array(await new Response(s).arrayBuffer())}
+function buildGrid(idx){const cs=0.2,g=new Map();for(const i of idx){const k=Math.floor(cLon[i]/cs)*10000+Math.floor(-cLat[i]/cs);if(!g.has(k))g.set(k,[]);g.get(k).push(i)}return{g,cs}}
+function nearest(grid,lon,lat){const{g,cs}=grid,ci=Math.floor(lon/cs),cj=Math.floor(-lat/cs),cl=Math.cos(lat*Math.PI/180);let best=-1,bd=1e18;for(let r=0;r<400;r++){for(let i=ci-r;i<=ci+r;i++){const edge=i===ci-r||i===ci+r;for(let j=cj-r;j<=cj+r;j+=(edge||r===0)?1:2*r){const a=g.get(i*10000+j);if(!a)continue;for(const s of a){const dx=(cLon[s]-lon)*cl,dy=cLat[s]-lat,d=dx*dx+dy*dy;if(d<bd){bd=d;best=s}}}}if(best>=0){const lim=r*cs*cl;if(lim*lim>=bd)break}}return best}
+async function init(buf,st){
+ stores=st;const S=st.length;cLon=new Float64Array(S);cLat=new Float64Array(S);cIsW=new Uint8Array(S);
+ const ic=[],iw=[];st.forEach((s,i)=>{cLon[i]=s[2];cLat[i]=s[3];cIsW[i]=s[0]==='W'?1:0;(s[0]==='W'?iw:ic).push(i)});
+ const gC=buildGrid(ic),gW=buildGrid(iw);
+ postMessage({t:'prog',m:'Unpacking population…',p:0});
+ const b=await inflate(buf);let o=4;N=new DataView(b.buffer,b.byteOffset).getUint32(0,true);
+ const rd=()=>{let v=0,s=0,c;do{c=b[o++];v+=(c&127)*2**s;s+=7}while(c&128);return v};
+ gx=new Uint16Array(N);gy=new Uint16Array(N);pop=new Uint16Array(N);
+ const dy=new Uint32Array(N);for(let i=0;i<N;i++)dy[i]=rd();
+ let y=0,x=0;for(let i=0;i<N;i++){const d=rd();if(i===0||dy[i]>0){y+=dy[i];x=d}else x+=d;gx[i]=x;gy[i]=y}
+ for(let i=0;i<N;i++)pop[i]=rd();
+ const H=gy[N-1]+2;rowStart=new Int32Array(H+1);{let k=0;for(let r=0;r<=H;r++){while(k<N&&gy[k]<r)k++;rowStart[r]=k}}
+nC=new Uint16Array(N);nW=new Uint16Array(N);dC=new Float32Array(N);dW=new Float32Array(N);
+ const cache=new Map(),coarse=new Map(),top=new Map();
+ const cands=(grid,lon,lat,pad)=>{const b=nearest(grid,lon,lat),cl=Math.cos(lat*Math.PI/180),dx=(cLon[b]-lon)*cl,dy=cLat[b]-lat,R=Math.sqrt(dx*dx+dy*dy)+pad,{g,cs:gc}=grid,out=[];
+  const i0=Math.floor((lon-R/cl)/gc),i1=Math.floor((lon+R/cl)/gc),j0=Math.floor(-(lat+R)/gc),j1=Math.floor(-(lat-R)/gc);
+  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=g.get(i*10000+j);if(a)for(const s of a){const ex=(cLon[s]-lon)*cl,ey=cLat[s]-lat;if(ex*ex+ey*ey<=R*R)out.push(s)}}return out};
+ const best=(list,lon,lat,cl)=>{let b=list[0],bd=1e18;for(const s of list){const ex=(cLon[s]-lon)*cl,ey=cLat[s]-lat,d=ex*ex+ey*ey;if(d<bd){bd=d;b=s}}return b};
+ const sub=(list,lon,lat,pad)=>{const cl=Math.cos(lat*Math.PI/180),b=best(list,lon,lat,cl),dx=(cLon[b]-lon)*cl,dy=cLat[b]-lat,R=Math.sqrt(dx*dx+dy*dy)+pad,R2=R*R;return list.filter(s=>{const ex=(cLon[s]-lon)*cl,ey=cLat[s]-lat;return ex*ex+ey*ey<=R2})};
+ const CS=0.1,FS=0.0125;
+ for(let i=0;i<N;i++){
+  const lon=LON0+(gx[i]+.5)/G,lat=LAT0-(gy[i]+.5)/G,ci=Math.floor(lon/FS),cj=Math.floor(-lat/FS),k=ci*1000000+cj;
+  let e=cache.get(k);
+  if(!e){const ki=Math.floor(lon/CS),kj=Math.floor(-lat/CS),kk=ki*10000+kj;let c=coarse.get(kk);if(!c){const lo=(ki+.5)*CS,la=-(kj+.5)*CS,ti=Math.floor(lo),tj=Math.floor(-la),tk=ti*1000+tj;let t=top.get(tk);if(!t){t=[sub(ic,ti+.5,-(tj+.5),1.6),sub(iw,ti+.5,-(tj+.5),1.6)];top.set(tk,t)}c=[sub(t[0],lo,la,CS*1.9),sub(t[1],lo,la,CS*1.9)];coarse.set(kk,c)}
+   const clo=(ci+.5)*FS,cla=-(cj+.5)*FS;e=[sub(c[0],clo,cla,FS*1.5),sub(c[1],clo,cla,FS*1.5)];cache.set(k,e)}
+  const cl=Math.cos(lat*Math.PI/180),a=best(e[0],lon,lat,cl),w=best(e[1],lon,lat,cl);nC[i]=a;nW[i]=w;dC[i]=hav(lat,lon,cLat[a],cLon[a]);dW[i]=hav(lat,lon,cLat[w],cLon[w]);
+  if((i&262143)===0)postMessage({t:'prog',m:'Finding the nearest Coles and Woolworths for every block…',p:i/N});
+ }
+// tier-0 chunk index (256x256 squares)
+ let mxg=0;for(let i=0;i<N;i++)if(gx[i]>mxg)mxg=gx[i];CW0=(mxg>>8)+1;CH0=(H>>8)+1;
+ const cnt=new Int32Array(CW0*CH0+1);for(let i=0;i<N;i++)cnt[(gy[i]>>8)*CW0+(gx[i]>>8)+1]++;
+ for(let i=1;i<cnt.length;i++)cnt[i]+=cnt[i-1];chunkStart=cnt.slice();const fill=cnt.slice();chunkOrder=new Int32Array(N);
+ for(let i=0;i<N;i++)chunkOrder[fill[(gy[i]>>8)*CW0+(gx[i]>>8)]++]=i;
+ const ne=[];for(let c=0;c<CW0*CH0;c++)if(chunkStart[c+1]>chunkStart[c]){let p=0;for(let k=chunkStart[c];k<chunkStart[c+1];k++)p+=pop[chunkOrder[k]];ne.push(c%CW0,(c/CW0)|0,p)}
+ postMessage({t:'ready',ne,CW0,CH0,stats:stats(0,65535,0,65535)});
+}
+function stats(x0,x1,y0,y1){
+ const B=4000,bw=0.05,hc=new Float64Array(B+1),hw=new Float64Array(B+1);let P=0,PC=0,PW=0,SC=0,SW=0,SM=0;
+ y0=Math.max(0,y0|0);y1=Math.min(rowStart.length-2,y1|0);
+ for(let r=y0;r<=y1;r++){let lo=rowStart[r],hi=rowStart[r+1];
+  {let a=lo,b=hi;while(a<b){const m=(a+b)>>1;if(gx[m]<x0)a=m+1;else b=m}lo=a}
+  for(let i=lo;i<hi&&gx[i]<=x1;i++){const p=pop[i],a=dC[i],w=dW[i];P+=p;if(a<w)PC+=p;else if(w<a)PW+=p;else{PC+=p/2;PW+=p/2}SC+=a*p;SW+=w*p;SM+=Math.min(a,w)*p;hc[Math.min(B,(a/bw)|0)]+=p;hw[Math.min(B,(w/bw)|0)]+=p}}
+ const med=h=>{let c=0;for(let i=0;i<=B;i++){if(c+h[i]>=P/2)return(i+(P/2-c)/Math.max(h[i],1e-9))*bw;c+=h[i]}return B*bw};
+ return P?{P,PC,PW,aC:SC/P,aW:SW/P,aM:SM/P,mC:med(hc),mW:med(hw)}:{P:0};
+}
+
+// ---------- roads ----------
+let RBASE='',RIDX=null;const RG=new Map(),RDEG=2048/1200;
+const HWM=[24,20,16,14,12,10,9,7].map(m=>m/2/111320);
+function b64(t){const bin=atob(t.trim()),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u}
+let NPI=null;const NPK=new Map();
+async function fetchNames(key){
+ const nix=await(NPI||(NPI=fetch(RBASE+'names/index.json').then(r=>r.json()).catch(()=>({})))),f=nix[key];if(!f)return null;
+ if(!NPK.has(f))NPK.set(f,fetch(RBASE+'names/'+f+'.txt').then(r=>r.ok?r.text():null).catch(()=>null));
+ const txt=await NPK.get(f);if(txt==null){NPK.delete(f);return null}
+ let t64=txt;if(f!==key){const i=txt.indexOf(key+' ');if(i<0)return null;const e=txt.indexOf('\n',i);t64=txt.slice(i+key.length+1,e<0?undefined:e)}
+ if(f===key)NPK.delete(f);
+ const b=await inflate(b64(t64).buffer);let o=0;
+ const rd=()=>{let v=0,s=0,c;do{c=b[o++];v+=(c&127)*2**s;s+=7}while(c&128);return v};const zz=v=>v%2?-(v+1)/2:v/2;
+ const[RS,ix,iy]=key.split('_').map(Number),D=RS/1200,ox=Math.round((112+ix*D)*1e5),oy=Math.round((-9-iy*D)*1e5);
+ const nb=rd();const names=new TextDecoder().decode(b.subarray(o,o+nb)).split('\n');o+=nb;
+ const nl=rd(),ni=new Uint32Array(nl),cl=new Uint8Array(nl),st=new Uint32Array(nl+1),bb=new Float64Array(nl*4);let cap=1<<15,P=new Float64Array(cap*2),n=0;
+ for(let l=0;l<nl;l++){ni[l]=rd();cl[l]=b[o++];const k=rd();let x=ox,y=oy,x0=9,y0=9,x1=-9,y1=-9;
+  if(n+k>cap){while(n+k>cap)cap*=2;const a=new Float64Array(cap*2);a.set(P);P=a}
+  for(let j=0;j<k;j++){x+=zz(rd());y+=zz(rd());const X=mx(x/1e5),Y=my(y/1e5);P[2*n]=X;P[2*n+1]=Y;n++;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}
+  st[l+1]=n;bb[4*l]=x0;bb[4*l+1]=y0;bb[4*l+2]=x1;bb[4*l+3]=y1}
+ return{names,ni,cl,st,bb,P:P.slice(0,2*n),nl}}
+function roadIndex(){return RIDX||(RIDX=fetch(RBASE+'roads/index.json').then(r=>r.json()).catch(()=>({})))}
+function fetchRoads(key){
+ if(!RG.has(key))RG.set(key,(async()=>{
+  let url,ox,oy;
+  if(key==='major'){url=RBASE+'roads_major.txt';ox=11200000;oy=-900000}
+  else{const idx=await roadIndex();if(!(key in idx))return null;const[ix,iy]=key.split('_').map(Number);url=RBASE+'roads/r'+key+'.txt';ox=Math.round((112+ix*RDEG)*1e5);oy=Math.round((-9-iy*RDEG)*1e5)}
+  const res=await fetch(url);if(!res.ok)return null;
+  const b=await inflate(b64(await res.text()).buffer);let o=0;
+  const rd=()=>{let v=0,s=0,c;do{c=b[o++];v+=(c&127)*2**s;s+=7}while(c&128);return v};
+  const zz=v=>v%2?-(v+1)/2:v/2;
+  const nl=rd(),cls=new Uint8Array(nl),st=new Uint32Array(nl+1);let cap=1<<16,lon=new Float64Array(cap),lat=new Float64Array(cap),n=0;
+  for(let l=0;l<nl;l++){cls[l]=b[o++];const k=rd();let x=ox,y=oy;
+   if(n+k>cap){while(n+k>cap)cap*=2;const a=new Float64Array(cap);a.set(lon);lon=a;const c=new Float64Array(cap);c.set(lat);lat=c}
+   for(let j=0;j<k;j++){x+=zz(rd());y+=zz(rd());lon[n]=x/1e5;lat[n]=y/1e5;n++}st[l+1]=n}
+  const np=n-nl,pI=new Int32Array(np),pC=new Uint8Array(np);let m=0;
+  for(let l=0;l<nl;l++)for(let i=st[l];i<st[l+1]-1;i++){pI[m]=i;pC[m]=cls[l];m++}
+  const r={key,lon,lat,pI,pC,ox,oy,buckets:null};
+  if(key!=='major'){const bk=new Map(),mg=0.00013;
+   for(let p=0;p<np;p++){const i=pI[p],a0=Math.min(lon[i],lon[i+1])-mg,a1=Math.max(lon[i],lon[i+1])+mg,b0=Math.max(lat[i],lat[i+1])+mg,b1=Math.min(lat[i],lat[i+1])-mg;
+    const x0=Math.floor((a0-LON0)*G)>>8,x1=Math.floor((a1-LON0)*G)>>8,y0=Math.floor((LAT0-b0)*G)>>8,y1=Math.floor((LAT0-b1)*G)>>8;
+    for(let cy=y0;cy<=y1;cy++)for(let cx=x0;cx<=x1;cx++){if(cx<0||cy<0||cx>=CW0)continue;const c=cy*CW0+cx;let a=bk.get(c);if(!a)bk.set(c,a=[]);a.push(p)}}
+   r.buckets=bk}
+  return r})());
+ return RG.get(key);
+}
+function roadGpu(r){const n=r.pI.length,P=new Float32Array(n*4),omx=mx(r.ox/1e5),omy=my(r.oy/1e5),{lon,lat,pI}=r;
+ let pi=-1,px=0,py=0;for(let p=0;p<n;p++){const i=pI[p];if(i!==pi){px=(mx(lon[i])-omx)*U;py=(my(lat[i])-omy)*U}const qx=(mx(lon[i+1])-omx)*U,qy=(my(lat[i+1])-omy)*U;P[4*p]=px;P[4*p+1]=py;P[4*p+2]=qx;P[4*p+3]=qy;px=qx;py=qy;pi=i+1}
+ return{P,C:r.pC.slice(),omx,omy,n}}
+async function gen(t,cx,cy){
+ const span=1<<t,S=256<<t,ft=1/(1<<(2*t)),lon0=LON0+cx*S/G,lat0=LAT0-cy*S/G,ox=mx(lon0),oy=my(lat0);
+ let est=0;const lists=[];
+ for(let j=cy*span;j<(cy+1)*span&&j<CH0;j++)for(let i=cx*span;i<(cx+1)*span&&i<CW0;i++){const c=j*CW0+i;if(chunkStart[c+1]>chunkStart[c]){lists.push(c);for(let k=chunkStart[c];k<chunkStart[c+1];k++)est+=pop[chunkOrder[k]]}}
+ let SB=null,R=null;
+ if(t<=1){R=await fetchRoads((cx>>(3-t))+'_'+(cy>>(3-t)));
+  if(R&&R.buckets){SB=new Map();const mg=0.00013;
+   for(const c of lists){const a=R.buckets.get(c);if(!a)continue;for(const p of a){const i=R.pI[p],lo=R.lon,la=R.lat;
+    const x0=Math.floor((Math.min(lo[i],lo[i+1])-mg-LON0)*G),x1=Math.floor((Math.max(lo[i],lo[i+1])+mg-LON0)*G),y0=Math.floor((LAT0-Math.max(la[i],la[i+1])-mg)*G),y1=Math.floor((LAT0-Math.min(la[i],la[i+1])+mg)*G);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=x*65536+y;let b=SB.get(k);if(!b)SB.set(k,b=[]);b.push(p)}}}}}
+ const onRoad=(lon,lat)=>{const a=SB.get(Math.floor((lon-LON0)*G)*65536+Math.floor((LAT0-lat)*G));if(!a)return false;const cl=Math.cos(lat*Math.PI/180),lo=R.lon,la=R.lat;
+  for(const p of a){const i=R.pI[p],ax=lo[i]*cl,ay=la[i],bx=lo[i+1]*cl-ax,by=la[i+1]-ay,qx=lon*cl-ax,qy=lat-ay,L=bx*bx+by*by;let k=L>0?(qx*bx+qy*by)/L:0;k=k<0?0:k>1?1:k;const dx=qx-k*bx,dy=qy-k*by,h=HWM[R.pC[p]];if(dx*dx+dy*dy<h*h)return true}return false};
+ let cap=Math.ceil(est*ft*1.1+64),X=new Float32Array(cap),Y=new Float32Array(cap),A=new Uint8Array(cap),UB=new Uint8Array(cap),n=0;
+ const ix=1/G;
+ for(const c of lists)for(let k=chunkStart[c];k<chunkStart[c+1];k++){
+  const i=chunkOrder[k],p=pop[i];
+  const la0=LAT0-gy[i]*ix,la1=la0-ix,lo0=LON0+gx[i]*ix,y0=(my(la0)-oy)*U,y1=(my(la1)-oy)*U,x0=(mx(lo0)-ox)*U,xw=ix/360*U;
+  const sc=nC[i],sw=nW[i],cl=Math.cos(la0*Math.PI/180),acx=cLon[sc],acy=cLat[sc],awx=cLon[sw],awy=cLat[sw];
+  for(let q=0;q<p;q++){
+   const u=hash(i,q*3)/4294967296;if(u>=ft)continue;
+   let fx,fy,lon,lat;for(let k=0;k<(SB?12:1);k++){const h1=hash(i,q*3+1+k*16777216),h2=hash(i,q*3+2+k*16777216);fx=(h1&65535)/65536+(h1>>>16)/65536-.5;fy=(h2&65535)/65536+(h2>>>16)/65536-.5;lon=lo0+fx*ix;lat=la0-fy*ix;if(!SB||!onRoad(lon,lat))break}
+   let dx=(lon-acx)*cl,dy=lat-acy;const d1=dx*dx+dy*dy;dx=(lon-awx)*cl;dy=lat-awy;const d2=dx*dx+dy*dy;
+   if(n>=cap){cap*=2;const g=(a,T)=>{const z=new T(cap);z.set(a);return z};X=g(X,Float32Array);Y=g(Y,Float32Array);A=g(A,Uint8Array);UB=g(UB,Uint8Array)}
+   X[n]=x0+fx*xw;Y[n]=y0+fy*(y1-y0);A[n]=d2<d1?1:0;UB[n]=Math.min(255,(u/ft*256)|0);n++;
+  }
+ }
+ const off=new Uint32Array(257);for(let k=0;k<n;k++)off[UB[k]+1]++;for(let k=1;k<257;k++)off[k]+=off[k-1];
+ const f=off.slice(0,256),P=new Float32Array(n*2),AA=new Uint8Array(n);
+ for(let k=0;k<n;k++){const d=f[UB[k]]++;P[2*d]=X[k];P[2*d+1]=Y[k];AA[d]=A[k]}
+ return{P,A:AA,off,n,ox,oy};
+}
+onmessage=async e=>{const d=e.data;
+ if(d.t==='init')init(d.buf,d.stores).catch(err=>postMessage({t:'err',m:String(err)}));
+ else if(d.t==='gen'){const r=await gen(d.tier,d.cx,d.cy);postMessage({t:'chunk',key:d.key,...r},[r.P.buffer,r.A.buffer,r.off.buffer])}
+ else if(d.t==='genAll'){for(const c of d.list){await new Promise(z=>setTimeout(z,0));const r=await gen(2,c[0],c[1]);postMessage({t:'chunk',key:'2:'+c[0]+':'+c[1],all:1,...r},[r.P.buffer,r.A.buffer,r.off.buffer])}}
+ else if(d.t==='stats')postMessage({t:'stats',id:d.id,s:stats(d.x0,d.x1,d.y0,d.y1)});
+ else if(d.t==='base')RBASE=d.base;
+ else if(d.t==='names'){const r=await fetchNames(d.key).catch(()=>null);if(!r){postMessage({t:'names',key:d.key,nl:0});return}postMessage({t:'names',key:d.key,...r},[r.P.buffer,r.st.buffer,r.ni.buffer,r.cl.buffer,r.bb.buffer])}
+ else if(d.t==='roads'){const r=await fetchRoads(d.key).catch(()=>null);if(!r){postMessage({t:'roads',key:d.key,n:0});return}const g=roadGpu(r);postMessage({t:'roads',key:d.key,...g},[g.P.buffer,g.C.buffer])}
+};
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const G=1200,LON0=112,LAT0=-9,U=1048576,ZFULL=12.2,MINF=1/16;const GK=0.8;
+const PAL={brand:{c:'#e01a22',w:'#178841'},cb:{c:'#ff9a1f',w:'#33a7ff'}};
+const mx=lon=>(lon+180)/360;
+const my=lat=>{const s=Math.sin(lat*Math.PI/180);return 0.5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+const ilon=x=>x*360-180;
+const ilat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y)))*180/Math.PI;
+const fmt=n=>Math.round(n).toLocaleString('en-AU');
+const fmtM=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e4?Math.round(n/1e3)+'k':fmt(n);
+const km=d=>d<1?Math.round(d*1000/10)*10+' m':d<10?d.toFixed(1)+' km':Math.round(d)+' km';
+function hav(a1,o1,a2,o2){const r=Math.PI/180,dp=(a2-a1)*r,dl=(o2-o1)*r,h=Math.sin(dp/2)**2+Math.cos(a1*r)*Math.cos(a2*r)*Math.sin(dl/2)**2;return 12742*Math.asin(Math.sqrt(Math.min(1,h)))}
+let pref={};try{pref=JSON.parse(localStorage.getItem('cw-pref')||'{}')}catch(e){}
+const savePref=()=>{try{localStorage.setItem('cw-pref',JSON.stringify(pref))}catch(e){}};
+['tStores','tLabels','tCb'].forEach(k=>{if(k in pref)$(k).checked=pref[k]});
+
+// ---------- state ----------
+const mapEl=$('map'),cl=$('cl'),cg=$('cg'),co=$('co');
+let W=0,H=0,dpr=1,cam={x:mx(133),y:my(-28),z:4};
+let stores=[],places=[],land=null,ready=false,dirty=true,hover=null,probe=null;
+const lctx=cl.getContext('2d'),octx=co.getContext('2d');
+const gl=cg.getContext('webgl2',{antialias:false,premultipliedAlpha:true,alpha:true,preserveDrawingBuffer:false});
+
+// ---------- GL ----------
+let prog,loc={},acc=null,rprog=null,rl={};const roadBufs=new Map(),roadPend=new Set();
+if(gl){
+ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o};
+ prog=gl.createProgram();
+ gl.attachShader(prog,sh(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec2 p; layout(location=1) in float a;
+ uniform vec2 off; uniform float sc; uniform vec2 vp; uniform float ps; uniform vec3 cC; uniform vec3 cW;
+ out vec3 col;
+ void main(){vec2 q=(p+off)*sc;gl_Position=vec4(q.x*2.0/vp.x,-q.y*2.0/vp.y,0.0,1.0);gl_PointSize=ps;col=a>0.5?cW:cC;}`));
+ gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,`#version 300 es
+ precision mediump float; in vec3 col; uniform float al; uniform float soft; out vec4 o;
+ void main(){float e=1.0;if(soft>0.5){vec2 d=gl_PointCoord-0.5;float r=dot(d,d);if(r>0.25)discard;e=smoothstep(0.25,0.12,r);}float k=al*e;o=vec4(col*k,k);}`));
+ gl.linkProgram(prog);gl.useProgram(prog);
+ for(const n of['off','sc','vp','ps','cC','cW','al','soft'])loc[n]=gl.getUniformLocation(prog,n);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ const link=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);return gl.getProgramParameter(p,gl.LINK_STATUS)?p:null};
+ const ext=gl.getExtension('EXT_color_buffer_float'),f32=ext&&gl.getExtension('EXT_float_blend');
+ if(ext){
+  const p1=link(`#version 300 es
+ layout(location=0) in vec2 p; layout(location=1) in float a;
+ uniform vec2 off; uniform float sc; uniform vec2 vp; uniform float ps; out float cw;
+ void main(){vec2 q=(p+off)*sc;gl_Position=vec4(q.x*2.0/vp.x,-q.y*2.0/vp.y,0.0,1.0);gl_PointSize=ps;cw=a;}`,`#version 300 es
+ precision highp float; in float cw; uniform float dia; uniform float ps; uniform float kw; out vec4 o;
+ void main(){float cov;if(dia<1.0){cov=min(0.98,0.785398*dia*dia);}else{float d=length(gl_PointCoord-0.5)*ps;cov=clamp(dia*0.5-d+0.5,0.0,0.98);if(cov<=0.0)discard;}
+ float k=-log(1.0-cov)*kw;o=cw>0.5?vec4(0.0,k,0.0,0.0):vec4(k,0.0,0.0,0.0);}`);
+  const p2=link(`#version 300 es
+ void main(){vec2 v=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(v*2.0-1.0,0.0,1.0);}`,`#version 300 es
+ precision highp float; uniform highp sampler2D t; uniform vec3 cC; uniform vec3 cW; uniform float gain; out vec4 o;
+ void main(){vec4 s=texelFetch(t,ivec2(gl_FragCoord.xy),0);float T=s.r+s.g;if(T<=0.0){o=vec4(0.0);return;}
+ float a=1.0-exp(-T*gain);vec3 c=(s.r*cC+s.g*cW)/T;o=vec4(c*a,a);}`);
+  if(p1&&p2){acc={p1,p2,l1:{},l2:{},fmt:f32?gl.RGBA32F:gl.RGBA16F,type:f32?gl.FLOAT:gl.HALF_FLOAT,fbo:gl.createFramebuffer(),tex:gl.createTexture(),vao:gl.createVertexArray(),w:0,h:0,maxPs:gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1]};
+   for(const n of['off','sc','vp','ps','dia','kw'])acc.l1[n]=gl.getUniformLocation(p1,n);
+   for(const n of['t','cC','cW','gain'])acc.l2[n]=gl.getUniformLocation(p2,n);}
+ }
+ rprog=link(`#version 300 es
+ layout(location=0) in vec4 seg; layout(location=1) in float cls;
+ uniform vec2 off; uniform float sc; uniform vec2 vp; uniform float upm; uniform float wmul;
+ out float vd; out float vw; out float vc;
+ void main(){int id=gl_VertexID;float along=float(id&1),side=float((id>>1)&1)*2.0-1.0;
+  vec2 a=(seg.xy+off)*sc,b=(seg.zw+off)*sc,d=b-a;float L=length(d);vec2 t=L>0.0?d/L:vec2(1.0,0.0),n=vec2(-t.y,t.x);
+  float wm=cls<0.5?24.0:cls<1.5?20.0:cls<2.5?16.0:cls<3.5?14.0:cls<4.5?12.0:cls<5.5?10.0:cls<6.5?9.0:7.0;
+  float w=wm*upm*sc*wmul;float hw=max(w,1.0)*0.5+0.5;vec2 p=(along<0.5?a-t*hw*0.5:b+t*hw*0.5)+n*side*hw;
+  gl_Position=vec4(p.x*2.0/vp.x,-p.y*2.0/vp.y,0.0,1.0);vd=side*hw;vw=w;vc=cls;}`,`#version 300 es
+ precision mediump float; in float vd; in float vw; in float vc; uniform vec3 cMaj; uniform vec3 cMin; uniform float al; out vec4 o;
+ void main(){float w=max(vw,1.0);float e=clamp(w*0.5+0.5-abs(vd),0.0,1.0)*min(vw,1.0)*al;vec3 c=vc<3.5?cMaj:cMin;o=vec4(c*e,e);}`);
+ if(rprog)for(const n of['off','sc','vp','upm','wmul','cMaj','cMin','al'])rl[n]=gl.getUniformLocation(rprog,n);
+}
+function ensureAcc(){
+ if(acc.w===cg.width&&acc.h===cg.height)return true;
+ gl.bindTexture(gl.TEXTURE_2D,acc.tex);gl.texImage2D(gl.TEXTURE_2D,0,acc.fmt,cg.width,cg.height,0,gl.RGBA,acc.type,null);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,acc.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,acc.tex,0);
+ const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+ if(!ok){acc=null;return false}acc.w=cg.width;acc.h=cg.height;return true;
+}
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
+
+// ---------- chunks ----------
+const chunks=new Map();// key -> {t,cx,cy,state,vao,bufs,n,off,ox,oy,used}
+let ne0=[],has={0:new Map(),1:new Map(),2:new Map()},CW0=0,inflight=0,gpuDots=0;
+const key=(t,x,y)=>t+':'+x+':'+y;
+function chunkBounds(t,cx,cy){const S=256<<t;return{x0:mx(LON0+cx*S/G),x1:mx(LON0+(cx+1)*S/G),y0:my(LAT0-cy*S/G),y1:my(LAT0-(cy+1)*S/G)}}
+function upload(c,d){
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ const b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,d.P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ const b2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b2);gl.bufferData(gl.ARRAY_BUFFER,d.A,gl.STATIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.UNSIGNED_BYTE,false,0,0);
+ gl.bindVertexArray(null);
+ Object.assign(c,{state:2,vao,bufs:[b1,b2],n:d.n,off:d.off,ox:d.ox,oy:d.oy});gpuDots+=d.n;
+}
+function evict(){
+ if(gpuDots<9e6)return;
+ const arr=[...chunks.values()].filter(c=>c.state===2&&c.t<2).sort((a,b)=>a.used-b.used);
+ for(const c of arr){if(gpuDots<7e6)break;gl.deleteVertexArray(c.vao);c.bufs.forEach(b=>gl.deleteBuffer(b));gpuDots-=c.n;chunks.delete(key(c.t,c.cx,c.cy))}
+}
+
+// ---------- worker ----------
+const wk=new Worker(URL.createObjectURL(new Blob([$('wsrc').textContent],{type:'text/javascript'})));
+wk.postMessage({t:'base',base:new URL('./',location.href).href});
+let statId=0,pendingStats=null;
+wk.onmessage=e=>{const d=e.data;
+ if(d.t==='prog'){$('lmsg').textContent=d.m;$('lbar').style.width=(50+d.p*50)+'%'}
+ else if(d.t==='err'){$('lmsg').textContent='Something went wrong: '+d.m}
+ else if(d.t==='ready'){
+  CW0=d.CW0;for(let i=0;i<d.ne.length;i+=3){const x=d.ne[i],y=d.ne[i+1],p=d.ne[i+2];for(let t=0;t<3;t++){const k=(x>>t)+':'+(y>>t),m=has[t];m.set(k,(m.get(k)||0)+p)}}
+  showNational(d.stats);ready=true;{const L=[...has[2].entries()].sort((a,b)=>b[1]-a[1]).map(([k])=>{const[x,y]=k.split(':').map(Number);want(2,x,y).state=1;return[x,y]});wk.postMessage({t:'genAll',list:L})}$('load').classList.add('done');dirty=true;requestStats();pump();
+ }
+ else if(d.t==='chunk'){if(!d.all)inflight--;const c=chunks.get(d.key);if(c&&gl)upload(c,d);evict();dirty=true;pump()}
+
+ else if(d.t==='stats'){if(d.id===statId)showView(d.s)}
+ else if(d.t==='roads')gotRoads(d);
+ else if(d.t==='names'){namePend.delete(d.key);nameTiles.set(d.key,d.nl?{...d,used:frame}:{nl:0});const ks=[...nameTiles.entries()].filter(([k,t])=>t.nl).sort((a,b)=>a[1].used-b[1].used);while(ks.length>24)nameTiles.delete(ks.shift()[0]);dirty=true}
+};
+
+// ---------- loading ----------
+async function getBin(url,size){
+ const r=await fetch(url);if(!r.ok)throw new Error(url+' '+r.status);
+ const len=+r.headers.get('content-length')||size;const rd=r.body.getReader();const parts=[];let got=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('lbar').style.width=Math.min(50,got/len*50)+'%';$('lsub').textContent=(got/1048576).toFixed(1)+' of '+(len/1048576).toFixed(1)+' MB'}
+ const out=new Uint8Array(got);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out.buffer;
+}
+(async()=>{
+ try{
+  if(!gl)throw new Error('This map needs WebGL 2, which this browser does not offer.');
+  const [st,pl,ld]=await Promise.all(['stores.json','places.json','land.json'].map(u=>fetch(u).then(r=>r.json())));
+  stores=st.map(s=>({ch:s[0],name:s[1],lon:s[2],lat:s[3],loc:s[4],st:s[5],x:mx(s[2]),y:my(s[3])}));
+  places=pl.map(p=>({name:p[0],lon:p[1],lat:p[2],pp:p[3],x:mx(p[1]),y:my(p[2])}));
+  land={land:ld.land.map(poly=>poly.map(r=>r.map(([a,b])=>[mx(a),my(b)]))),states:ld.states.map(l=>l.map(([a,b])=>[mx(a),my(b)]))};
+  dirty=true;
+  const txt=new TextDecoder().decode(await getBin('pop.txt',4092024));const bin=atob(txt.trim());const u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);const buf=u8.buffer;$('lsub').textContent='';
+  wk.postMessage({t:'init',buf,stores:st},[buf]);
+ }catch(err){$('lmsg').textContent=err.message;$('lbar').style.width='0'}
+})();
+
+// ---------- view ----------
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=mapEl.clientWidth;H=mapEl.clientHeight;for(const c of[cl,cg,co]){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}dirty=true}
+const ro=new ResizeObserver(()=>{resize();if(!fitted)home(false)});ro.observe(mapEl);
+let fitted=false;
+function panelInset(){const p=$('panel').getBoundingClientRect();if(W>720)return{l:p.right,b:0};return{l:0,b:H-p.top}}
+function home(anim=true){
+ const ins=panelInset(),aw=W-ins.l-40,ah=H-ins.b-40;
+ const x0=mx(112.8),x1=mx(153.8),y0=my(-10.5),y1=my(-43.8);
+ const z=Math.log2(Math.min(aw/((x1-x0)*256),ah/((y1-y0)*256)));
+ const ppx=256*2**z,t={x:(x0+x1)/2-(ins.l/2)/ppx,y:(y0+y1)/2+(ins.b/2)/ppx,z};
+ if(W>0)fitted=true;anim?fly(t):(cam=t,dirty=true);
+}
+const ppx=()=>256*2**cam.z;
+const toScreen=(x,y)=>[(x-cam.x)*ppx()+W/2,(y-cam.y)*ppx()+H/2];
+const toWorld=(sx,sy)=>[cam.x+(sx-W/2)/ppx(),cam.y+(sy-H/2)/ppx()];
+function clampCam(){cam.z=Math.max(3.5,Math.min(18,cam.z));cam.x=Math.max(mx(105),Math.min(mx(160),cam.x));cam.y=Math.max(my(-5),Math.min(my(-46),cam.y));dirty=true;requestStats()}
+function zoomAt(sx,sy,dz){const[a,b]=toWorld(sx,sy);cam.z+=dz;clampCam();const[c,d]=toWorld(sx,sy);cam.x+=a-c;cam.y+=b-d;clampCam()}
+let anim=null;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fly(t,ms=1100){if(reduce){cam={...t};clampCam();return}const s={...cam},t0=performance.now();
+ const zmid=Math.min(s.z,t.z)-Math.min(3,Math.hypot((t.x-s.x),(t.y-s.y))*256*2**Math.min(s.z,t.z)/Math.max(W,H)*0.6);
+ anim=now=>{let k=Math.min(1,(now-t0)/ms),e=k<.5?4*k*k*k:1-(-2*k+2)**3/2;
+  const zl=s.z+(t.z-s.z)*e,bump=Math.max(0,Math.min(s.z,t.z)-zmid)*Math.sin(Math.PI*e);cam.z=zl-Math.min(bump,2.5);
+  const w0=2**-s.z,w1=2**-t.z,wz=2**-zl,ex=Math.abs(w1-w0)<1e-12?e:(wz-w0)/(w1-w0);
+  cam.x=s.x+(t.x-s.x)*ex;cam.y=s.y+(t.y-s.y)*ex;clampCam();if(k>=1)anim=null};
+}
+
+// ---------- input ----------
+let ptrs=new Map(),last=null,pinch=null,moved=0;
+mapEl.addEventListener('pointerdown',e=>{mapEl.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=0;anim=null;
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:cam.z}}mapEl.classList.add('drag')});
+mapEl.addEventListener('pointermove',e=>{
+ if(ptrs.has(e.pointerId)){const p=ptrs.get(e.pointerId),dx=e.clientX-p[0],dy=e.clientY-p[1];ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
+  if(ptrs.size===1){cam.x-=dx/ppx();cam.y-=dy/ppx();clampCam()}
+  else if(ptrs.size===2&&pinch){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;zoomAt(cx,cy,pinch.z+Math.log2(d/pinch.d)-cam.z);cam.x-=dx/2/ppx();cam.y-=dy/2/ppx()}
+ }
+ if(e.pointerType==='mouse'){hover=[e.clientX,e.clientY];setProbe(e.clientX,e.clientY);dirty=true}
+});
+const up=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!ptrs.size)mapEl.classList.remove('drag');if(moved<6&&e.type==='pointerup'){const s=storeAt(e.clientX,e.clientY);setProbe(e.clientX,e.clientY,s);dirty=true}};
+mapEl.addEventListener('pointerup',up);mapEl.addEventListener('pointercancel',up);
+mapEl.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'){hover=null;$('tip').style.display='none';dirty=true}});
+mapEl.addEventListener('wheel',e=>{e.preventDefault();anim=null;const s=e.deltaMode===1?0.05:e.deltaMode===2?1:0.0022;zoomAt(e.clientX,e.clientY,Math.max(-1,Math.min(1,-e.deltaY*s)))},{passive:false});
+mapEl.addEventListener('dblclick',e=>{const[a,b]=toWorld(e.clientX,e.clientY),z=cam.z+(e.shiftKey?-1:1),k=1-2**(cam.z-z);fly({x:cam.x+(a-cam.x)*k,y:cam.y+(b-cam.y)*k,z},500)});
+mapEl.addEventListener('keydown',e=>{const s=100/ppx();const m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,-s],ArrowDown:[0,s]}[e.key];
+ if(m){cam.x+=m[0];cam.y+=m[1];clampCam();e.preventDefault()}else if(e.key==='+'||e.key==='='){fly({...cam,z:cam.z+1},350)}else if(e.key==='-'){fly({...cam,z:cam.z-1},350)}});
+$('zi').onclick=()=>fly({...cam,z:cam.z+1},350);$('zo').onclick=()=>fly({...cam,z:cam.z-1},350);$('home').onclick=()=>home(true);
+$('more').onclick=()=>{const o=$('panel').classList.toggle('open');$('more').setAttribute('aria-expanded',o);$('more').textContent=o?'Less':'More'};
+for(const k of['tStores','tLabels','tCb'])$(k).onchange=()=>{pref[k]=$(k).checked;savePref();applyPal();dirty=true};
+function applyPal(){const p=$('tCb').checked?PAL.cb:PAL.brand;document.documentElement.style.setProperty('--c',p.c);document.documentElement.style.setProperty('--w',p.w)}
+applyPal();
+
+// ---------- probe ----------
+function nearestStores(lon,lat){let c=null,w=null,dc=1e9,dw=1e9;for(const s of stores){const d=hav(lat,lon,s.lat,s.lon);if(s.ch==='C'){if(d<dc){dc=d;c=s}}else if(d<dw){dw=d;w=s}}return{c,w,dc,dw}}
+function storeAt(sx,sy){if(!$('tStores').checked||cam.z<8)return null;let b=null,bd=14;for(const s of stores){const[x,y]=toScreen(s.x,s.y),d=Math.hypot(x-sx,y-sy);if(d<bd){bd=d;b=s}}return b}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function setProbe(sx,sy,clickedStore){
+ if(!stores.length)return;const[x,y]=toWorld(sx,sy),lon=ilon(x),lat=ilat(y);
+ if(lon<112||lon>155||lat>-9||lat<-45){probe=null;return}
+ const n=nearestStores(lon,lat);probe={x,y,lon,lat,...n};
+ const win=n.dc<n.dw?'c':'w',diff=Math.abs(n.dc-n.dw);
+ $('here').innerHTML=`<div class="k"><span><i class="dotc"></i>${esc(n.c.name)}</span><b>${km(n.dc)}</b></div><div class="k"><span><i class="dotw"></i>${esc(n.w.name)}</span><b>${km(n.dw)}</b></div><p class="note" style="margin-top:6px">${win==='c'?'Coles':'Woolworths'} is ${km(diff)} closer from here.</p>`;
+ const s=clickedStore||(hover?storeAt(sx,sy):null),tip=$('tip');
+ if(s){tip.innerHTML=`<b><i class="dot${s.ch==='C'?'c':'w'}"></i>${esc(s.name)}</b><small>${esc([s.loc,s.st].filter(Boolean).join(', '))}</small>`;tip.style.display='block';tip.style.left=Math.min(W-270,sx+14)+'px';tip.style.top=(sy+14)+'px'}else tip.style.display='none';
+}
+
+// ---------- stats panel ----------
+let national=null;
+function distRows(s,max){const r=(k,lab,m,a)=>`<div class="row ${k}"><span>${lab} <span class="ppl">${km(m)}</span></span><div class="bar"><i style="width:${Math.min(100,m/max*100)}%"></i></div><span class="v">${km(a)}</span></div>`;return r('c','Coles',s.mC,s.aC)+r('w','Woolworths',s.mW,s.aW)}
+function showNational(s){national=s;const pc=s.PC/s.P*100,pw=100-pc;
+ $('sc').style.width=pc+'%';$('sw').style.width=pw+'%';$('pc').textContent=Math.round(pc)+'%';$('pw').textContent=Math.round(pw)+'%';
+ $('nc').textContent='closer for '+fmtM(s.PC)+' people';$('nw').textContent='closer for '+fmtM(s.PW)+' people';
+ const lead=pw>=pc?['Woolworths',pw,'Coles']:['Coles',pc,'Woolworths'];$('hl').textContent=`${Math.round(lead[1]/10)} in 10 Australians live closer to a ${lead[0]} than a ${lead[2]}`;
+ $('dn').innerHTML=distRows(s,Math.max(s.mC,s.mW)*1.4);
+}
+function showView(s){
+ if(!s.P){$('vm').innerHTML='<div>No one lives here</div><div></div>';$('vd').innerHTML='';$('vsc').style.width='50%';$('vsw').style.width='50%';$('vn').textContent='Empty land or sea';return}
+ const pc=s.PC/s.P*100;$('vsc').style.width=pc+'%';$('vsw').style.width=(100-pc)+'%';
+ const v=viewBox();let sc=0,sw=0;for(const t of stores)if(t.x>=v.x0&&t.x<=v.x1&&t.y>=v.y0&&t.y<=v.y1)t.ch==='C'?sc++:sw++;
+ $('vm').innerHTML=`<div><span class="dotc" style="display:inline-block"></span>Coles closer<b>${Math.round(pc)}% · ${fmtM(s.PC)}</b>${sc} store${sc===1?'':'s'} in view</div><div><span class="dotw" style="display:inline-block"></span>Woolworths closer<b>${Math.round(100-pc)}% · ${fmtM(s.PW)}</b>${sw} store${sw===1?'':'s'} in view</div>`;
+ $('vd').innerHTML=distRows(s,Math.max(s.mC,s.mW,0.2)*1.4);
+ $('vn').textContent=s.P>=national.P*0.97?'Australia':viewName()+' · '+fmtM(s.P)+' people';
+}
+function viewBox(){const[a,b]=toWorld(0,0),[c,d]=toWorld(W,H);return{x0:a,y0:b,x1:c,y1:d}}
+function viewName(){const[a,b]=toWorld(W*0.3,H*0.3),[c,d]=toWorld(W*0.7,H*0.7);let best=null;for(const p of places)if(p.x>=a&&p.x<=c&&p.y>=b&&p.y<=d&&(!best||p.pp>best.pp))best=p;return best?'Around '+best.name:'This area'}
+let stT=0;
+function requestStats(){if(!ready)return;clearTimeout(stT);stT=setTimeout(()=>{const v=viewBox();const g=(x,y)=>[(ilon(x)-LON0)*G,(LAT0-ilat(y))*G];const[x0,y0]=g(v.x0,v.y0),[x1,y1]=g(v.x1,v.y1);
+ wk.postMessage({t:'stats',id:++statId,x0:Math.floor(x0),x1:Math.ceil(x1),y0:Math.floor(y0),y1:Math.ceil(y1)})},140)}
+
+// ---------- search ----------
+let hits=[],sel=-1;
+$('q').addEventListener('input',()=>{const q=$('q').value.trim().toLowerCase();if(q.length<2){$('res').style.display='none';return}
+ const a=[];for(const p of places){const n=p.name.toLowerCase(),i=n.indexOf(q);if(i>=0)a.push({k:'p',o:p,s:(i===0?0:1)*1e9-p.pp})}
+ for(const s of stores){const n=(s.name+' '+s.loc).toLowerCase(),i=n.indexOf(q);if(i>=0)a.push({k:'s',o:s,s:(i===0?0:1)*1e9+5e8})}
+ a.sort((x,y)=>x.s-y.s);hits=a.slice(0,8);sel=-1;
+ $('res').innerHTML=hits.length?hits.map((h,i)=>`<li role="option" data-i="${i}"><span>${h.k==='s'?`<i class="dot${h.o.ch==='C'?'c':'w'}"></i>`:''}${esc(h.o.name)}</span><small>${h.k==='s'?esc(h.o.st||''):'Place'}</small></li>`).join(''):'<li>No matches</li>';
+ $('res').style.display='block'});
+const pick=i=>{const h=hits[i];if(!h)return;$('res').style.display='none';$('q').value=h.o.name;
+ const t={x:h.o.x,y:h.o.y,z:h.k==='s'?15:13};if(W>720){t.x-=(panelInset().l/2)/(256*2**t.z)}else{t.y+=(panelInset().b/2)/(256*2**t.z)}fly(t,1600);
+ setTimeout(()=>{const[sx,sy]=toScreen(h.o.x,h.o.y);setProbe(sx,sy,h.k==='s'?h.o:null);dirty=true},reduce?0:1650)};
+$('res').addEventListener('pointerdown',e=>{const li=e.target.closest('li[data-i]');if(li){e.preventDefault();pick(+li.dataset.i)}});
+$('q').addEventListener('keydown',e=>{const L=$('res').querySelectorAll('li[data-i]');if(e.key==='ArrowDown'||e.key==='ArrowUp'){sel=(sel+(e.key==='ArrowDown'?1:-1)+L.length)%L.length;L.forEach((l,i)=>l.setAttribute('aria-selected',i===sel));e.preventDefault()}else if(e.key==='Enter'){pick(sel<0?0:sel)}else if(e.key==='Escape'){$('res').style.display='none'}});
+$('q').addEventListener('blur',()=>setTimeout(()=>$('res').style.display='none',150));
+
+// ---------- chunk scheduling ----------
+function lod(){const f=Math.min(1,Math.max(MINF,4**(cam.z-ZFULL)));const t=f>=1?0:f>=0.25?1:2;return{f,t}}
+function visibleChunks(t){
+ const v=viewBox(),S=256<<t;const gxa=(ilon(v.x0)-LON0)*G/S,gxb=(ilon(v.x1)-LON0)*G/S,gya=(LAT0-ilat(v.y0))*G/S,gyb=(LAT0-ilat(v.y1))*G/S;
+ const out=[];const cxm=(gxa+gxb)/2,cym=(gya+gyb)/2;
+ for(let y=Math.max(0,Math.floor(gya));y<=Math.floor(gyb);y++)for(let x=Math.max(0,Math.floor(gxa));x<=Math.floor(gxb);x++)if(has[t].has(x+':'+y))out.push({x,y,d:(x+.5-cxm)**2+(y+.5-cym)**2});
+ return out.sort((a,b)=>a.d-b.d);
+}
+function want(t,x,y){const k=key(t,x,y);let c=chunks.get(k);if(!c){c={t,cx:x,cy:y,state:0,used:0};chunks.set(k,c)}return c}
+function pump(){
+ if(!ready)return;const{t}=lod();
+ const need=[];
+ // global overview tier first
+ if(t<2)for(const v of visibleChunks(t)){const c=want(t,v.x,v.y);if(c.state===0)need.push({c,p:v.d})}
+ // overview: nearest to view centre first
+ const[cxw,cyw]=[cam.x,cam.y];
+ need.sort((a,b)=>{if(a.c.t!==b.c.t)return a.c.t-b.c.t;if(a.c.t===2){const ba=chunkBounds(2,a.c.cx,a.c.cy),bb=chunkBounds(2,b.c.cx,b.c.cy);return((ba.x0-cxw)**2+(ba.y0-cyw)**2)-((bb.x0-cxw)**2+(bb.y0-cyw)**2)}return a.p-b.p});
+ // overview tier must be complete before detail when zoomed out
+ for(const{c}of need){if(inflight>=3)break;c.state=1;inflight++;wk.postMessage({t:'gen',tier:c.t,cx:c.cx,cy:c.cy,key:key(c.t,c.cx,c.cy)})}
+}
+
+// ---------- draw ----------
+function drawLand(){
+ const ctx=lctx;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);if(!land)return;
+ const s=ppx(),ox=W/2-cam.x*s,oy=H/2-cam.y*s;
+ ctx.beginPath();for(const poly of land.land)for(const r of poly){r.forEach(([x,y],i)=>i?ctx.lineTo(x*s+ox,y*s+oy):ctx.moveTo(x*s+ox,y*s+oy));ctx.closePath()}
+ ctx.fillStyle='#0a0c10';ctx.fill('evenodd');ctx.strokeStyle='#1c222b';ctx.lineWidth=1;ctx.stroke();
+ if(cam.z<11){ctx.beginPath();for(const l of land.states)l.forEach(([x,y],i)=>i?ctx.lineTo(x*s+ox,y*s+oy):ctx.moveTo(x*s+ox,y*s+oy));ctx.setLineDash([4,4]);ctx.strokeStyle='#202733';ctx.stroke();ctx.setLineDash([])}
+}
+let frame=0;
+function requestRoads(k){if(roadBufs.has(k)||roadPend.has(k))return;roadPend.add(k);wk.postMessage({t:'roads',key:k})}
+function roadKeys(){if(cam.z<8)return[];if(cam.z<11.5)return['major'];const v=viewBox(),R=2048/1200,out=[];
+ const x0=Math.floor((ilon(v.x0)-LON0)/R),x1=Math.floor((ilon(v.x1)-LON0)/R),y0=Math.floor((LAT0-ilat(v.y0))/R),y1=Math.floor((LAT0-ilat(v.y1))/R);
+ for(let y=Math.max(0,y0);y<=y1;y++)for(let x=Math.max(0,x0);x<=x1;x++)out.push(x+'_'+y);return out}
+function drawRoads(){
+ if(!rprog||!ready)return;const keys=roadKeys();if(!keys.length)return;
+ gl.useProgram(rprog);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.uniform2f(rl.vp,cg.width,cg.height);gl.uniform1f(rl.sc,2**(cam.z-12)*dpr);
+ gl.uniform1f(rl.upm,U/(40075016*Math.cos(ilat(cam.y)*Math.PI/180)));gl.uniform1f(rl.wmul,0.55);
+ gl.uniform3fv(rl.cMaj,hex('#4a515b'));gl.uniform3fv(rl.cMin,hex('#30363e'));gl.uniform1f(rl.al,Math.min(1,(cam.z-7.5)/2));
+ const list=[];let needMajor=false;
+ for(const k of keys){requestRoads(k);const b=roadBufs.get(k);if(b&&b.n)list.push(b);else if(!b&&k!=='major')needMajor=true}
+ if(needMajor){requestRoads('major');const b=roadBufs.get('major');if(b&&b.n)list.push(b)}
+ for(const b of list){b.used=frame;gl.uniform2f(rl.off,(b.omx-cam.x)*U,(b.omy-cam.y)*U);gl.bindVertexArray(b.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,b.n)}
+ gl.bindVertexArray(null);
+}
+function gotRoads(d){roadPend.delete(d.key);if(!d.n||!gl){roadBufs.set(d.key,{n:0});return}
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ const b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,d.P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(0,1);
+ const b2=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b2);gl.bufferData(gl.ARRAY_BUFFER,d.C,gl.STATIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.UNSIGNED_BYTE,false,0,0);gl.vertexAttribDivisor(1,1);
+ gl.bindVertexArray(null);roadBufs.set(d.key,{vao,bufs:[b1,b2],n:d.n,omx:d.omx,omy:d.omy,used:frame});
+ const rs=[...roadBufs.entries()].filter(([k,b])=>k!=='major'&&b.n).sort((a,b)=>a[1].used-b[1].used);
+ while(rs.length>8){const[k,b]=rs.shift();gl.deleteVertexArray(b.vao);b.bufs.forEach(x=>gl.deleteBuffer(x));roadBufs.delete(k)}
+ dirty=true}
+function drawDots(){
+ if(!gl)return;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cg.width,cg.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(!ready)return;
+ drawRoads();
+ const{f,t}=lod();const pal=$('tCb').checked?PAL.cb:PAL.brand;const useAcc=acc&&ensureAcc();
+ let L;
+ if(useAcc){
+  L=acc.l1;gl.bindFramebuffer(gl.FRAMEBUFFER,acc.fbo);gl.viewport(0,0,cg.width,cg.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(acc.p1);
+  const dia=0.05333*1.5**(cam.z-5)*dpr,ps=dia<1?1:Math.min(acc.maxPs,Math.ceil(dia)+2);
+  gl.uniform1f(L.dia,dia);gl.uniform1f(L.ps,ps);
+ }else{
+  L=loc;gl.useProgram(prog);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform3fv(loc.cC,hex(pal.c));gl.uniform3fv(loc.cW,hex(pal.w));
+  const css=Math.max(1,Math.min(7,0.95*2**((cam.z-12.6)*0.62)));const ps=Math.max(1,css*dpr);
+  gl.uniform1f(loc.ps,ps);gl.uniform1f(loc.soft,ps>2.6?1:0);
+  gl.uniform1f(loc.al,f<1?0.8+0.1*Math.log(f/MINF)/Math.log(1/MINF):(ps>2.6?0.95:0.9));
+ }
+ gl.uniform2f(L.vp,cg.width,cg.height);gl.uniform1f(L.sc,2**(cam.z-12)*dpr);
+ frame++;const drawn=new Set();
+ const drawC=(c,frac)=>{const k=key(c.t,c.cx,c.cy);if(drawn.has(k))return;drawn.add(k);c.used=frame;
+  const ft=4**-c.t,b=Math.min(256,Math.ceil(frac/ft*256)),n=c.off[b];if(!n)return;
+  if(useAcc)gl.uniform1f(L.kw,1/Math.min(frac,ft));
+  gl.uniform2f(L.off,(c.ox-cam.x)*U,(c.oy-cam.y)*U);gl.bindVertexArray(c.vao);gl.drawArrays(gl.POINTS,0,n)};
+ const vis=visibleChunks(t);
+ for(const v of vis){let tt=t,x=v.x,y=v.y,c=chunks.get(key(tt,x,y));
+  while((!c||c.state!==2)&&tt<2){tt++;x>>=1;y>>=1;c=chunks.get(key(tt,x,y))}
+  if(c&&c.state===2)drawC(c,f)}
+ if(useAcc){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(acc.p2);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,acc.tex);gl.uniform1i(acc.l2.t,0);
+  gl.uniform3fv(acc.l2.cC,hex(pal.c));gl.uniform3fv(acc.l2.cW,hex(pal.w));gl.uniform1f(acc.l2.gain,2**(Math.max(0,11-cam.z)*GK));
+  gl.bindVertexArray(acc.vao);gl.drawArrays(gl.TRIANGLES,0,3);
+ }
+ gl.bindVertexArray(null);
+}
+// ---------- street names ----------
+const nameTiles=new Map(),namePend=new Set();let NIDXM=null,nidxReq=false;
+const SMINZ=[13.5,13.5,13.5,14,14.5,15.5,15.5,15.5];
+function nameKeys(){if(cam.z<13.5)return[];if(!NIDXM){if(!nidxReq){nidxReq=true;fetch('names/index.json').then(r=>r.json()).then(j=>{NIDXM=j;dirty=true}).catch(()=>{NIDXM={}})}return[]}
+ const v=viewBox(),out=[];
+ for(const RS of[2048,1024,512,256]){const R=RS/1200,x0=Math.floor((ilon(v.x0)-LON0)/R),x1=Math.floor((ilon(v.x1)-LON0)/R),y0=Math.floor((LAT0-ilat(v.y0))/R),y1=Math.floor((LAT0-ilat(v.y1))/R);
+  if((x1-x0+1)*(y1-y0+1)>64)continue;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=RS+'_'+x+'_'+y;if(k in NIDXM)out.push(k)}}
+ return out}
+const ABBR=[[/ Street$/,' St'],[/ Road$/,' Rd'],[/ Avenue$/,' Ave'],[/ Highway$/,' Hwy'],[/ Parade$/,' Pde'],[/ Drive$/,' Dr'],[/ Place$/,' Pl'],[/ Crescent$/,' Cres'],[/ Court$/,' Ct'],[/ Lane$/,' Ln'],[/ Terrace$/,' Tce'],[/ Boulevard$/,' Bvd'],[/ Close$/,' Cl'],[/ Circuit$/,' Cct'],[/ Grove$/,' Gr'],[/ Parkway$/,' Pkwy'],[/ Motorway$/,' Mwy'],[/ Esplanade$/,' Esp'],[/ Square$/,' Sq']];
+const abbr=n=>{for(const[a,b]of ABBR)if(a.test(n))return n.replace(a,b);return n};
+const cwCache=new Map();
+function charW(ctx,font,ch){const k=font+ch;let w=cwCache.get(k);if(w===undefined){w=ctx.measureText(ch).width;cwCache.set(k,w)}return w}
+function drawStreetNames(ctx,boxes){
+ const keys=nameKeys();if(!keys.length)return;
+ for(const k of keys)if(!nameTiles.has(k)&&!namePend.has(k)){namePend.add(k);wk.postMessage({t:'names',key:k})}
+ const v=viewBox(),p=ppx(),mg=40/p,cand=[];
+ for(const k of keys){const t=nameTiles.get(k);if(!t||!t.nl)continue;t.used=frame;
+  for(let l=0;l<t.nl;l++){const c=t.cl[l];if(cam.z<SMINZ[c])continue;const b=4*l;if(t.bb[b]>v.x1+mg||t.bb[b+2]<v.x0-mg||t.bb[b+1]>v.y1+mg||t.bb[b+3]<v.y0-mg)continue;
+   cand.push({t,l,c,len:(t.bb[b+2]-t.bb[b]+t.bb[b+3]-t.bb[b+1])*p})}}
+ cand.sort((a,b)=>a.c-b.c||b.len-a.len);
+ // grid for collisions
+ const CS=48,grid=new Map();const gk=(x,y)=>x*4096+y;
+ const add=(x,y,w,h)=>{for(let i=Math.floor(x/CS);i<=Math.floor((x+w)/CS);i++)for(let j=Math.floor(y/CS);j<=Math.floor((y+h)/CS);j++){const kk=gk(i,j);let a=grid.get(kk);if(!a)grid.set(kk,a=[]);a.push([x,y,w,h])}};
+ const col=(x,y,w,h)=>{for(let i=Math.floor(x/CS);i<=Math.floor((x+w)/CS);i++)for(let j=Math.floor(y/CS);j<=Math.floor((y+h)/CS);j++){const a=grid.get(gk(i,j));if(a)for(const b of a)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return true}return false};
+ for(const b of boxes)add(b[0],b[1],b[2],b[3]);
+ {const mr=mapEl.getBoundingClientRect();for(const id of['panel','credit','zoom','scale']){const e=$(id);if(!e)continue;const r=e.getBoundingClientRect();if(r.width)add(r.left-mr.left-4,r.top-mr.top-4,r.width+8,r.height+8)}}
+ const seen=new Map();let placed=0;const z=cam.z;
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';
+ for(const cd of cand){if(placed>220)break;
+  const{t,l,c}=cd,i0=t.st[l],i1=t.st[l+1],n=i1-i0;if(n<2)continue;
+  const fs=c<=3?(z>=16?13:12):(z>=17?12.5:11.5),font=`${c<=3?600:500} ${fs}px Figtree,system-ui,sans-serif`;ctx.font=font;
+  const xs=new Float64Array(n),ys=new Float64Array(n),cum=new Float64Array(n);
+  for(let i=0;i<n;i++){xs[i]=(t.P[2*(i0+i)]-cam.x)*p+W/2;ys[i]=(t.P[2*(i0+i)+1]-cam.y)*p+H/2;if(i)cum[i]=cum[i-1]+Math.hypot(xs[i]-xs[i-1],ys[i]-ys[i-1])}
+  const L=cum[n-1];const full=t.names[t.ni[l]];
+  for(const name of(abbr(full)!==full?[full,abbr(full)]:[full])){
+   const ws=[...name].map(ch=>charW(ctx,font,ch)),tw=ws.reduce((a,b)=>a+b,0);if(tw+16>L)continue;
+   const step=Math.max(tw+160,320),starts=[];
+   const mid=L/2-tw/2;starts.push(mid);for(let k=1;mid-k*step>=4||mid+k*step+tw<=L-4;k++){if(mid+k*step+tw<=L-4)starts.push(mid+k*step);if(mid-k*step>=4)starts.push(mid-k*step)}
+   let any=false;
+   for(const s0 of starts){
+    if(s0<4||s0+tw>L-4)continue;
+    // point & angle along path at distance s
+    let seg=0;const at=s=>{while(seg<n-2&&cum[seg+1]<s)seg++;while(seg>0&&cum[seg]>s)seg--;const d=cum[seg+1]-cum[seg]||1,f=(s-cum[seg])/d;return[xs[seg]+(xs[seg+1]-xs[seg])*f,ys[seg]+(ys[seg+1]-ys[seg])*f,Math.atan2(ys[seg+1]-ys[seg],xs[seg+1]-xs[seg])]};
+    const a0=at(s0),a1=at(s0+tw);if(a0[0]<-20&&a1[0]<-20||a0[0]>W+20&&a1[0]>W+20||a0[1]<-20&&a1[1]<-20||a0[1]>H+20&&a1[1]>H+20)continue;
+    const rev=a1[0]<a0[0];const gp=[];let ok=true,prev=null,off=0;
+    for(let ci=0;ci<ws.length;ci++){const w=ws[ci],s=rev?s0+tw-off-w/2:s0+off+w/2;off+=w;const[x,y,a]=at(s);let ang=rev?a+Math.PI:a;
+     if(prev!==null){let da=ang-prev;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;if(Math.abs(da)>0.6){ok=false;break}}prev=ang;gp.push([x,y,ang])}
+    if(!ok)continue;
+    const r=fs*0.62;let hitc=false;for(const[x,y]of gp)if(col(x-r,y-r,2*r,2*r)){hitc=true;break}if(hitc)continue;
+    // same name nearby already? keep repeats well apart
+    const sl=seen.get(name)||[];const[mx0,my0]=gp[gp.length>>1];if(sl.some(([a,b])=>Math.hypot(a-mx0,b-my0)<Math.max(260,tw*2)))continue;sl.push([mx0,my0]);seen.set(name,sl);
+    for(const[x,y]of gp)add(x-r,y-r,2*r,2*r);
+    const chars=[...name];
+    ctx.strokeStyle='rgba(6,8,11,.92)';ctx.lineWidth=3;
+    for(let ci=0;ci<gp.length;ci++){const[x,y,a]=gp[ci],cs=Math.cos(a),sn=Math.sin(a);ctx.setTransform(dpr*cs,dpr*sn,-dpr*sn,dpr*cs,dpr*x,dpr*y);ctx.strokeText(chars[ci],0,0)}
+    ctx.fillStyle=c<=3?'rgba(226,231,237,.92)':'rgba(196,203,212,.86)';
+    for(let ci=0;ci<gp.length;ci++){const[x,y,a]=gp[ci],cs=Math.cos(a),sn=Math.sin(a);ctx.setTransform(dpr*cs,dpr*sn,-dpr*sn,dpr*cs,dpr*x,dpr*y);ctx.fillText(chars[ci],0,0)}
+    ctx.setTransform(dpr,0,0,dpr,0,0);any=true;placed++;
+   }
+   if(any)break;
+  }
+ }
+}
+function drawOverlay(){
+ const ctx=octx;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);if(!stores.length)return;
+ const pal=$('tCb').checked?PAL.cb:PAL.brand;const boxes=[];
+ const hit=(x,y,w,h)=>{for(const b of boxes)if(x<b[0]+b[2]&&x+w>b[0]&&y<b[1]+b[3]&&y+h>b[1])return true;boxes.push([x,y,w,h]);return false};
+ // probe lines
+ if(probe&&probe.c){const[px,py]=toScreen(probe.x,probe.y);
+  for(const[s,col,d]of[[probe.c,pal.c,probe.dc],[probe.w,pal.w,probe.dw]]){const[sx,sy]=toScreen(s.x,s.y);ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(sx,sy);ctx.strokeStyle=col;ctx.globalAlpha=.9;ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+   const L=Math.hypot(sx-px,sy-py);if(L>60){const k=Math.min(0.5,(L-30)/L),lx=px+(sx-px)*k,ly=py+(sy-py)*k;ctx.font='700 13px Figtree,system-ui,sans-serif';const tw=ctx.measureText(km(d)).width;ctx.fillStyle='rgba(5,6,8,.85)';ctx.fillRect(lx-tw/2-5,ly-10,tw+10,20);ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(km(d),lx,ly)}}
+  ctx.beginPath();ctx.arc(px,py,4,0,7);ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();boxes.push([px-6,py-6,12,12]);
+ }
+ // stores
+ if($('tStores').checked&&cam.z>=8.5){
+  const r=cam.z<8?1.6:cam.z<11?3.2:cam.z<14?4.6:6;
+  for(const s of stores){const[x,y]=toScreen(s.x,s.y);if(x<-10||y<-10||x>W+10||y>H+10)continue;const col=s.ch==='C'?pal.c:pal.w;
+   ctx.beginPath();ctx.arc(x,y,r,0,7);if(cam.z<8){ctx.fillStyle='#fff';ctx.fill()}else{ctx.fillStyle='#fff';ctx.fill();ctx.lineWidth=r*0.7;ctx.strokeStyle=col;ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle='#000';ctx.beginPath();ctx.arc(x,y,r*1.35,0,7);ctx.stroke()}
+   if(cam.z>=8)boxes.push([x-r,y-r,2*r,2*r])}
+ }
+ // labels
+ if($('tLabels').checked&&places.length){
+  const minpp=2e6/4**(cam.z-4.3);let n=0;ctx.textAlign='left';ctx.textBaseline='middle';ctx.lineJoin='round';
+  for(const p of places){if(p.pp<minpp)break;const[x,y]=toScreen(p.x,p.y);if(x<-50||y<-20||x>W+50||y>H+20)continue;
+   const big=p.pp>=2e6&&cam.z<10,fs=big?16:p.pp>=2e4&&cam.z<12?14:13;ctx.font=`${big?700:600} ${fs}px Figtree,system-ui,sans-serif`;const tw=ctx.measureText(p.name).width;
+   const lx=x-tw/2,ly=y;if(hit(lx-3,ly-fs/2-2,tw+6,fs+4))continue;
+   ctx.strokeStyle='rgba(0,0,0,.85)';ctx.lineWidth=3.5;ctx.strokeText(p.name,lx,ly);ctx.fillStyle=big?'rgba(255,255,255,.95)':'rgba(230,235,240,.8)';ctx.fillText(p.name,lx,ly);if(++n>(cam.z<6?12:cam.z<8?30:70))break}
+ }
+ // store names when close
+ if($('tStores').checked&&cam.z>=14.5){ctx.font='600 13px Figtree,system-ui,sans-serif';for(const s of stores){const[x,y]=toScreen(s.x,s.y);if(x<-100||y<-20||x>W+100||y>H+20)continue;const tw=ctx.measureText(s.name).width;if(hit(x+9,y-9,tw+4,18))continue;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.lineWidth=3.5;ctx.strokeText(s.name,x+10,y);ctx.fillStyle=s.ch==='C'?pal.c:pal.w;ctx.fillText(s.name,x+10,y)}}
+ if($('tLabels').checked&&cam.z>=13.5)drawStreetNames(ctx,boxes);
+}
+function drawScale(){const mpp=40075016*Math.cos(ilat(cam.y)*Math.PI/180)/ppx();const target=mpp*110;const p=10**Math.floor(Math.log10(target));const n=[1,2,5,10].map(k=>k*p).filter(v=>v<=target).pop();$('sb').style.width=n/mpp+'px';$('sl').textContent=n>=1000?n/1000+' km':n+' m'}
+let lastKey='';
+function loop(now){
+ if(anim){anim(now);dirty=true}
+ if(dirty){dirty=false;drawLand();drawDots();drawOverlay();drawScale();const k=cam.z.toFixed(2)+cam.x.toFixed(5)+cam.y.toFixed(5);if(k!==lastKey){lastKey=k;pump()}}
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
